@@ -247,8 +247,8 @@ const STEPS=['Item photo','Item size','Imprint','Template','Logo','Decoration','
 const ITEMS=[['T-shirt, adult L, sleeve to sleeve',34,30.5],['Polo, adult L, sleeve to sleeve',34,30],['Hoodie, adult L, front flat',24,28],['Baseball cap, front view',7.5,5.5],['11 oz mug, with handle',4.7,3.8],['15 oz mug, with handle',5,4.5],['20 oz tumbler',3.5,7.9],['24 oz water bottle',3,10],['Tote bag, body only',15,16],['Pen, lying flat',5.6,.5],['Journal 5 × 8',5.25,8.25],['Drawstring backpack',14,18]];
 const LOCS=[['front','Full front',.5,.4,10,10],['lchest',"Left chest (wearer's left)",.62,.3,3.5,3.5],['rchest',"Right chest (wearer's right)",.38,.3,3.5,3.5],['back','Full back',.5,.38,12,12],['yoke','Back neck / yoke',.5,.16,4,1.5],['lsleeve','Left sleeve',.86,.27,3,3],['rsleeve','Right sleeve',.14,.27,3,3],['cap','Cap front',.5,.45,4,2.25],['center','Center',.5,.5,3,2],['upper','Upper center',.5,.3,3,2],['lower','Lower center',.5,.7,3,2],['left','Left side',.3,.5,2.5,2],['right','Right side',.7,.5,2.5,2],['barrel','Pen barrel',.45,.5,1.75,.3]];
 const METHODS=[
- {id:'emb',name:'Embroidery',note:'Thread fill stitches, raised',d:{colors:4}},
- {id:'puff',name:'3D puff embroidery',note:'Raised foam under satin',d:{colors:3}},
+ {id:'emb',name:'Embroidery',note:'Thread fill stitches, raised',d:{colors:4,scale:'lock'}},
+ {id:'puff',name:'3D puff embroidery',note:'Raised foam under satin',d:{colors:3,scale:'lock'}},
  {id:'scr1',name:'Screen print, 1 color',note:'One flat spot ink',d:{ink:'',mode:'dark',thr:70}},
  {id:'scrn',name:'Screen print, spot colors',note:'2 to 6 flat inks',d:{colors:3}},
  {id:'full',name:'Full color print',note:'DTF, DTG, UV, digital',d:{finish:'vivid'}},
@@ -346,7 +346,7 @@ function embroider(C0,o,puff){
  const k=o.colors,q=quant(C0,k),pal=palette(S.method,k),K=q.pal.length,W0=C0.width,H0=C0.height,f=clamp(1100/Math.max(W0,H0),1,4);
  const W=Math.round(W0*f),Hh=Math.round(H0*f),n=W*Hh,C=cv(W,Hh),cg=g2(C,1);cg.imageSmoothingQuality='high';cg.drawImage(C0,0,0,W,Hh);
  let pw=S.place.w;if(!S.seen.place){const ar=H0/W0;pw=S.imp.w;if(pw*ar>S.imp.h)pw=S.imp.h/ar;pw*=.9}
- pw=Math.max(.2,pw||S.imp.w);S.decoW=pw;const inch=S.unit==='cm'?pw/2.54:pw,ppi=W/inch;
+ pw=Math.max(.2,pw||S.imp.w);S.decoW=pw;const inch=S.unit==='cm'?pw/2.54:pw,ppi=o.scale==='true'?W/inch:Math.max(W,Hh)/10.8;
  const s=clamp(ppi*.036,3,10),half=Math.max(3,ppi*.16);
  /* 1. clean color regions: smooth each color mask, relabel by strongest */
  const src=getD(C).data,al=new Float32Array(n);for(let i=0;i<n;i++)al[i]=src[i*4+3]/255;
@@ -417,6 +417,7 @@ function decorate(){if(!S.logo)return;const C=S.logo.clean,m=S.method,o=S.opts[m
   return finishPatch(C,o,W,Hh,cv(W+2*pd,Hh+2*pd),pd,pd)}
  }
  if(!D.inner)D.inner={x:0,y:0,w:D.width,h:D.height};
+ if(m==='emb'||m==='puff'||m==='htv')D.noTex=true;
  setDeco(D)}
 function finishPatch(C,o,W,Hh,P,ox,oy){const x=g2(P),PW=P.width,PH=P.height,lc=LEATHER[o.leather][1],u=Math.max(PW,PH)/500;
  const path=new Path2D();if(o.shape==='rect')path.roundRect(0,0,PW,PH,Math.min(PW,PH)*.1);else if(o.shape==='oval')path.ellipse(PW/2,PH/2,PW/2,PH/2,0,0,Math.PI*2);else path.arc(PW/2,PH/2,PW/2,0,Math.PI*2);
@@ -429,7 +430,7 @@ function finishPatch(C,o,W,Hh,P,ox,oy){const x=g2(P),PW=P.width,PH=P.height,lc=L
  x.globalAlpha=1;x.globalCompositeOperation='source-over';const pa=new Uint8ClampedArray(PW*PH);const big=cv(PW,PH);g2(big).drawImage(alphaCanvas(a,W,Hh),ox,oy);const bd=getD(big).data;for(let i=0;i<pa.length;i++)pa[i]=bd[i*4+3];
  x.drawImage(bevel(pa,PW,PH,Math.max(1.2,1.8*u),.9,-1,0),0,0);x.restore();
  innerShadow(P,'rgba(0,0,0,.45)',u*5,0,0);
- const D=withShadow(P,'rgba(0,0,0,.45)',u*6,u*2,u*3,Math.ceil(u*12));setDeco(D)}
+ const D=withShadow(P,'rgba(0,0,0,.45)',u*6,u*2,u*3,Math.ceil(u*12));D.noTex=true;setDeco(D)}
 function setDeco(D){S.deco=D;S.ver++;if(!S.seen.place){fitLogo(.9);S.seen.place=1}decoUI();draw()}
 function rawDeco(){const D=padC(S.logo.clean,2);return D}
 
@@ -503,7 +504,7 @@ function sized(D,R){const q=S.imp.quad,e=(Math.hypot(q[1].x-q[0].x,q[1].y-q[0].y
  if(!(f<.8))return D;if(D._sm&&Math.abs(D._smf/f-1)<.18)return D._sm;
  let c=D;while(D.width*f<c.width/2){const h=cv(c.width/2,c.height/2),hx=g2(h);hx.imageSmoothingQuality='high';hx.drawImage(c,0,0,h.width,h.height);c=h}
  const o=cv(D.width*f,D.height*f),ox=g2(o);ox.imageSmoothingQuality='high';ox.drawImage(c,0,0,o.width,o.height);const r=o.width/D.width;o.inner={x:D.inner.x*r,y:D.inner.y*r,w:D.inner.w*r,h:D.inner.h*r};D._sm=o;D._smf=f;return o}
-function buildLayer(D,R){D=sized(D,R);const W=Math.round(PW()*R),Hh=Math.round(PH()*R);if(!layer||layer.width!==W||layer.height!==Hh){layer=cv(W,Hh);layer0=cv(W,Hh)}
+function buildLayer(D,R){const noTex=D.noTex;D=sized(D,R);const W=Math.round(PW()*R),Hh=Math.round(PH()*R);if(!layer||layer.width!==W||layer.height!==Hh){layer=cv(W,Hh);layer0=cv(W,Hh)}
  const x=g2(layer);x.setTransform(1,0,0,1,0,0);x.globalCompositeOperation='source-over';x.globalAlpha=1;x.clearRect(0,0,W,Hh);
  const saved=S.deco;S.deco=D;const N=(S.imp.arc||S.imp.wrap)?20:10,Mx=N,My=N,g=[];let bx0=1e9,by0=1e9,bx1=-1e9,by1=-1e9;
  for(let j=0;j<=My;j++){g[j]=[];for(let i=0;i<=Mx;i++){const sx=D.width*i/Mx,sy=D.height*j/My,p=mapUV(...l2uv(sx,sy)),d=[p[0]*R,p[1]*R];bx0=Math.min(bx0,d[0]);by0=Math.min(by0,d[1]);bx1=Math.max(bx1,d[0]);by1=Math.max(by1,d[1]);g[j][i]={s:[sx,sy],d}}}S.deco=saved;
@@ -512,7 +513,7 @@ function buildLayer(D,R){D=sized(D,R);const W=Math.round(PW()*R),Hh=Math.round(P
  x.restore();
  const bx=clamp(Math.floor(bx0)-4,0,W),by=clamp(Math.floor(by0)-4,0,Hh),bw=clamp(Math.ceil(bx1)+4,0,W)-bx,bh=clamp(Math.ceil(by1)+4,0,Hh)-by;
  if(S.real>0&&D.blend!=='multiply'&&bw>0&&bh>0){const y=g2(layer0);y.clearRect(0,0,W,Hh);y.drawImage(layer,bx,by,bw,bh,bx,by,bw,bh);const sr=[bx/R,by/R,bw/R,bh/R];
-  x.globalAlpha=S.real*.85;x.globalCompositeOperation='multiply';x.drawImage(S.item.shade,...sr,bx,by,bw,bh);x.globalAlpha=Math.min(1,S.real*1.2)/Math.sqrt(R);x.globalCompositeOperation='overlay';x.drawImage(S.item.tex,...sr,bx,by,bw,bh);
+  x.globalAlpha=S.real*.85;x.globalCompositeOperation='multiply';x.drawImage(S.item.shade,...sr,bx,by,bw,bh);if(!noTex){x.globalAlpha=Math.min(1,S.real*1.2)/Math.sqrt(R);x.globalCompositeOperation='overlay';x.drawImage(S.item.tex,...sr,bx,by,bw,bh)}
   x.globalAlpha=1;x.globalCompositeOperation='destination-in';x.drawImage(layer0,0,0);x.globalCompositeOperation='source-over'}
 }
 function baseView(c,v,R=1){const it=S.item,x=g2(c);x.setTransform(R,0,0,R,0,0);x.imageSmoothingQuality='high';x.fillStyle='#fff';x.fillRect(0,0,PW(),PH());
@@ -562,7 +563,7 @@ function handles(){const cs=logoCorners(),k=ratio(),top=[(cs[0][0]+cs[1][0])/2,(
 /* ---------- pointer interaction ---------- */
 let drag=null,hist=[],lastState=null;
 const snapState=()=>JSON.stringify({p:S.place,q:S.imp.quad,a:S.imp.arc,w:S.imp.wrap});
-function commit(){if((S.method==='emb'||S.method==='puff')&&S.decoW&&S.logo&&Math.abs(Math.log(S.place.w/S.decoW))>.35)decoSoon(200);const s=snapState();if(lastState&&s!==lastState){hist.push(lastState);if(hist.length>80)hist.shift()}lastState=s}
+function commit(){if((S.method==='emb'||S.method==='puff')&&S.opts[S.method].scale==='true'&&S.decoW&&S.logo&&Math.abs(Math.log(S.place.w/S.decoW))>.35)decoSoon(200);const s=snapState();if(lastState&&s!==lastState){hist.push(lastState);if(hist.length>80)hist.shift()}lastState=s}
 function undo(){if(!hist.length){toast('Nothing to undo');return}const s=JSON.parse(hist.pop());S.place=s.p;S.imp.quad=s.q;S.imp.arc=s.a;S.imp.wrap=s.w;S.imp.touched=true;updH();lastState=snapState();syncArc();syncPlace();draw()}
 function cpos(e){const r=main.getBoundingClientRect();return[(e.clientX-r.left)*PW()/r.width,(e.clientY-r.top)*PH()/r.height]}
 main.addEventListener('pointerdown',e=>{if(!S.item)return;const p=cpos(e),k=ratio(),R=14*k,st=S.step,near=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])<R;
@@ -648,7 +649,7 @@ $('#methods').addEventListener('click',e=>{const b=e.target.closest('button');if
 function sel(id,label,opts,val){return`<div class="field"><label for="${id}">${label}</label><select id="${id}" data-o="${id.slice(2)}">${opts.map(([v,l])=>`<option value="${v}"${v===val?' selected':''}>${l}</option>`).join('')}</select></div>`}
 function rng(id,label,min,max,val,suf=''){return`<div class="field"><label for="${id}">${label} <output>${val}${suf}</output></label><input type="range" id="${id}" data-o="${id.slice(2)}" min="${min}" max="${max}" value="${val}"></div>`}
 function optsUI(){const m=S.method,o=S.opts[m];let h='';
- if(m==='emb'||m==='puff')h+=rng('o-colors','Thread colors',1,8,o.colors);
+ if(m==='emb'||m==='puff')h+=rng('o-colors','Thread colors',1,8,o.colors)+sel('o-scale','When you resize the logo',[['lock','Keep this stitch look at any size'],['true','Real stitch size (stitches stay the same size)']],o.scale);
  if(m==='scrn')h+=rng('o-colors','Ink colors',1,6,o.colors);
  if(m==='htv')h+=rng('o-colors','Vinyl colors',1,4,o.colors)+sel('o-finish','Finish',[['gloss','Gloss'],['matte','Matte'],['glitter','Glitter']],o.finish);
  if(m==='full')h+=sel('o-finish','Print style',[['vivid','Vivid (DTF, UV, transfer)'],['soft','Soft hand (DTG)'],['sub','Sublimation (light items only)']],o.finish);
