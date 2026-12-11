@@ -178,6 +178,8 @@ html,body{height:auto}
     <div class="field"><label for="logoBgMode">Remove</label><select id="logoBgMode"><option value="all">All of that color</option><option value="outer">Outside area only</option></select></div>
     <div class="field"><label for="logoTol">Tolerance <output id="logoTolO"></output></label><input type="range" id="logoTol" min="2" max="120" value="40"></div>
   </div>
+  <dl class="facts"><dt>Best</dt><dd>AI (PDF compatible), PDF or SVG</dd><dt>Good</dt><dd>PNG with transparent background, 1500 px or wider</dd><dt>Avoid</dt><dd>Small JPGs, screenshots, gradients, shadows and glows</dd></dl>
+  <p class="note">For embroidery, flat solid colors and text at least 0.25 in tall stitch cleanly. The tool counts the colors and sets the thread count for you.</p>
   <p class="note">"All of that color" also clears enclosed areas such as the inside of an O. Use "Outside area only" to keep white shapes inside the logo.</p>
 </section>
 
@@ -331,20 +333,26 @@ function quant(C,k){const key='q'+k;if(S.logo.q[key])return S.logo.q[key];
  for(let i=0;i<n;i++)if(idx[i]!==255)idx[i]=remap[idx[i]];
  const pal=keep.map(i=>cs[i].map(Math.round)),counts=keep.map(()=>0);for(let i=0;i<n;i++)if(idx[i]!==255)counts[idx[i]]++;
  return S.logo.q[key]={pal,idx,counts}}
+function autoK(){const q=quant(S.logo.clean,8),tot=q.counts.reduce((a,b)=>a+b,0)||1,keep=[];
+ q.pal.forEach((c,i)=>{if(q.counts[i]/tot<.025)return;if(keep.some(p=>Math.hypot(p[0]-c[0],p[1]-c[1],p[2]-c[2])<60))return;keep.push(c)});return Math.max(1,keep.length)}
 function palette(m,k){const q=quant(S.logo.clean,k),ov=S.pal[m+k]||{};return q.pal.map((c,i)=>ov[i]?rgb(ov[i]):c)}
 function colorize(C,q,pal){const W=C.width,Hh=C.height,src=getD(C).data,c=cv(W,Hh),x=g2(c),id=x.createImageData(W,Hh),d=id.data;
  for(let i=0;i<W*Hh;i++){const k=q.idx[i];if(k===255)continue;const j=i*4,p=pal[k];d[j]=p[0];d[j+1]=p[1];d[j+2]=p[2];d[j+3]=src[j+3]}x.putImageData(id,0,0);return c}
 
 /* ---------- embroidery: satin columns + tatami fill, shaded per thread ---------- */
 const hash=n=>{n=(n^61)^(n>>>16);n=n+(n<<3);n=n^(n>>>4);n=Math.imul(n,0x27d4eb2d);n=n^(n>>>15);return(n>>>0)/4294967296};
-function embroider(C,o,puff){
- const W=C.width,Hh=C.height,n=W*Hh,k=o.colors,q=quant(C,k),pal=palette(S.method,k),K=q.pal.length;
- const pw=Math.max(.2,S.place.w||S.imp.w),inch=S.unit==='cm'?pw/2.54:pw,ppi=W/inch;S.decoW=S.place.w;
+function embroider(C0,o,puff){
+ /* colors are picked at the artwork's own size; small or low-res art is then enlarged and its edges smoothed */
+ const k=o.colors,q=quant(C0,k),pal=palette(S.method,k),K=q.pal.length,W0=C0.width,H0=C0.height,f=clamp(1100/Math.max(W0,H0),1,4);
+ const W=Math.round(W0*f),Hh=Math.round(H0*f),n=W*Hh,C=cv(W,Hh),cg=g2(C,1);cg.imageSmoothingQuality='high';cg.drawImage(C0,0,0,W,Hh);
+ let pw=S.place.w;if(!S.seen.place){const ar=H0/W0;pw=S.imp.w;if(pw*ar>S.imp.h)pw=S.imp.h/ar;pw*=.9}
+ pw=Math.max(.2,pw||S.imp.w);S.decoW=pw;const inch=S.unit==='cm'?pw/2.54:pw,ppi=W/inch;
  const s=clamp(ppi*.03,2.6,9),half=Math.max(3,ppi*.16);
  /* 1. clean color regions: smooth each color mask, relabel by strongest */
  const src=getD(C).data,al=new Float32Array(n);for(let i=0;i<n;i++)al[i]=src[i*4+3]/255;
- const A=blur2(al,W,Hh,1),best=new Float32Array(n),lab=new Uint8Array(n).fill(255);
- for(let c=0;c<K;c++){const m=new Float32Array(n);for(let i=0;i<n;i++)if(q.idx[i]===c)m[i]=1;const b=blur2(m,W,Hh,1);for(let i=0;i<n;i++)if(b[i]>best[i]){best[i]=b[i];lab[i]=c}}
+ const A=blur2(al,W,Hh,1),best=new Float32Array(n),lab=new Uint8Array(n).fill(255),rb=Math.max(1,Math.round(f*.7)),src0=new Int32Array(n);
+ for(let y=0;y<Hh;y++){const y0=Math.min(H0-1,(y/f)|0)*W0;for(let x=0;x<W;x++)src0[y*W+x]=y0+Math.min(W0-1,(x/f)|0)}
+ for(let c=0;c<K;c++){const m=new Float32Array(n);for(let i=0;i<n;i++)if(q.idx[src0[i]]===c)m[i]=1;const b=blur2(m,W,Hh,rb);for(let i=0;i<n;i++)if(b[i]>best[i]){best[i]=b[i];lab[i]=c}}
  for(let i=0;i<n;i++)if(A[i]<.3||best[i]<.05)lab[i]=255;
  /* 2. distance to the edge of each color region (chamfer) */
  const D=new Float32Array(n),R2=1.4142;
@@ -622,7 +630,10 @@ function cleanLogo(){const L=S.logo,R=L.raw,W=R.width,Hh=R.height,src=getD(R),d=
  if(x1<0){$('#logoNote').textContent='Nothing is left after removing the background. Lower the tolerance.';$('#logoNote').className='note warn';return}
  const t=cv(W,Hh);g2(t).putImageData(src,0,0);const cw=x1-x0+1,ch=y1-y0+1,sc=Math.min(1,1000/Math.max(cw,ch)),c=cv(cw*sc,ch*sc);const cx=g2(c);cx.imageSmoothingQuality='high';cx.drawImage(t,x0,y0,cw,ch,0,0,c.width,c.height);
  L.clean=c;L.q={};S.ver++;L.srcW=Math.round((L.raw.srcW||W)*cw/W);S.raw=null;S.pal={};
- $('#logoNote').textContent=`${L.name} · ${L.vector?'vector, rendered sharp':L.preview?'EPS preview image (low resolution)':`${c.width} × ${c.height} px`}`;$('#logoNote').className='note'+(L.preview?' warn':'');
+ const ak=autoK();S.opts.emb.colors=Math.min(8,ak);S.opts.puff.colors=Math.min(8,ak);S.opts.scrn.colors=Math.min(6,ak);S.opts.htv.colors=Math.min(4,ak);
+ const low=!L.vector&&Math.max(cw,ch)<700;
+ $('#logoNote').textContent=`${L.name} · ${L.vector?'vector, rendered sharp':L.preview?'EPS preview image (low resolution)':`${cw} × ${ch} px`} · ${ak} color${ak>1?'s':''} found`+(low||L.preview?'. Low resolution: edges and stitches will look soft. Upload AI, PDF or SVG, or a PNG at least 1500 px wide, for a cleaner result.':'');
+ $('#logoNote').className='note'+(L.preview||low?' warn':'');
  const pc=$('#logoPrev'),px=g2(pc);px.clearRect(0,0,pc.width,pc.height);const f=Math.min((pc.width-30)/c.width,(pc.height-30)/c.height);px.drawImage(c,(pc.width-c.width*f)/2,(pc.height-c.height*f)/2,c.width*f,c.height*f);
  decoSoon(0)}
 let dT;function decoSoon(ms=140){clearTimeout(dT);busy(true);dT=setTimeout(()=>{try{decorate()}catch(e){console.error(e);toast('Could not build that effect: '+e.message)}busy(false)},ms)}
